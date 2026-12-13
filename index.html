@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>开源音素打分测试 v5 · Speak Lab</title>
+<title>开源音素打分测试 v6 · Speak Lab</title>
 <script src="coi-serviceworker.js"></script>
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f6f4ef,#0f1716);--card:light-dark(#fff,#18221f);--ink:light-dark(#14201d,#e9efec);--mute:light-dark(#5b6b66,#9fb0aa);--line:light-dark(#e2ddd2,#2a3633);--teal:light-dark(#0f4c45,#0b3a35);--coral:#ff6a3d;
@@ -49,7 +49,7 @@ select{font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(-
 </head>
 <body>
 <header class="top">
-  <h1>开源音素打分 · 测试 v5</h1>
+  <h1>开源音素打分 · 测试 v6</h1>
   <p>模型在你的浏览器里运行，不用账号。这一版：先剪掉前后静音，能多线程就多线程，并且按这句话的标准读音给每个音打分。可以先跑一段母语者原声做对照。</p>
 </header>
 <main class="wrap">
@@ -117,7 +117,8 @@ select{font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(-
     <h2>我的弱音（错音本）</h2>
     <p class="muted" style="margin:0">只统计你自己的录音，不含母语者原声。按平均分从低到高排，练得越多越准。</p>
     <div id="weak" class="words"></div>
-    <div class="row"><button class="ghost" id="weakClear">清空记录</button></div>
+    <div class="row"><button class="prim" id="revGo" disabled>今日复习</button><button class="ghost" id="weakClear">清空错音本</button></div>
+    <p class="muted" id="revMsg"></p>
   </section>
 
   <section class="card">
@@ -281,7 +282,7 @@ function log(s){lines.push(s);$('log').textContent=lines.join('\n')}
 const hc=navigator.hardwareConcurrency||1;
 const qp=parseInt(new URLSearchParams(location.search).get('threads')||'',10);
 const threads=window.crossOriginIsolated?(qp>0?qp:Math.min(16,hc)):1;
-log('页面：phoneme-test v5（影子跟读+流利度） · '+new Date().toLocaleString());
+log('页面：phoneme-test v6（间隔复习） · '+new Date().toLocaleString());
 log('浏览器：'+navigator.userAgent);
 log('CPU 线程：'+hc+' · 内存（估计）：'+(navigator.deviceMemory?navigator.deviceMemory+' GB':'?')+' · 安全环境：'+window.isSecureContext+' · 多线程隔离：'+window.crossOriginIsolated+' · 打开方式：'+location.protocol+' · 计算线程：'+threads);
 $('thr').textContent=window.crossOriginIsolated?'多线程已开：用 '+threads+' 个线程计算。':'现在只能单线程（'+(location.protocol==='file:'?'直接打开文件时开不了多线程，放到 GitHub Pages 上才行':'多线程没开成，刷新一次再看')+'）。';
@@ -369,6 +370,7 @@ async function run(buf,how,text){
     render(sc,heard,how);window.lastSc=sc;
     if(sc&&!how.startsWith('母语者'))addWeak(sc);
     if(window.onScored)window.onScored(sc,how);
+    if(sc&&!how.startsWith('母语者'))addReview(text,sc);
     const dur=audio.length/16000;
     $('recMsg').textContent='打分用了 '+((t4-t1)/1000).toFixed(2)+' 秒（剪掉静音后 '+dur.toFixed(1)+' 秒）。';
     log('['+how+'] 原长 '+(raw.length/16000).toFixed(1)+' 秒，剪后 '+dur.toFixed(1)+' 秒 · 预处理 '+((t2-t1)/1000).toFixed(2)+' 秒，模型 '+((t3-t2)/1000).toFixed(2)+' 秒，对齐打分 '+((t4-t3)/1000).toFixed(2)+' 秒 · 帧数 '+T);
@@ -518,6 +520,29 @@ $('flFree').onclick=async()=>{
   try{const m=await flRecord(null,'自由说');flShow([{label:'自由说',m}]);log('自由说（'+TOPICS[ti]+'）：'+flLine(m))}catch(e){$('flMsg').textContent='录音出错：'+(e&&e.name||e)}
   $('flFree').textContent='自由说（说完点停止）';$('flClock').textContent='';flBusy=false;
 };
+
+/* ---------- 间隔复习 ---------- */
+const RK='speaklab-review-v1',DAY=864e5,STEPS=[1,3,7,14];
+function loadRev(){try{return JSON.parse(localStorage.getItem(RK))||{}}catch(e){return {}}}
+function saveRev(o){try{localStorage.setItem(RK,JSON.stringify(o))}catch(e){}}
+function addReview(text,sc){
+  const o=loadRev(),now=Date.now(),weak=sc.words.filter(w=>w.score!=null&&w.score<60).map(w=>w.word),pass=sc.overall>=80&&!weak.length;let r=o[text];
+  if(!r){if(pass)return;r=o[text]={step:0,due:now+DAY,hist:[]}}
+  else if(pass){if(now>=r.due-DAY/2)r.step++;if(r.step>=STEPS.length)r.done=true;r.due=now+STEPS[Math.min(r.step,STEPS.length-1)]*DAY}
+  else{r.step=0;r.due=now+DAY;r.done=false}
+  r.last=sc.overall;r.weak=weak;r.hist.push([now,sc.overall]);if(r.hist.length>20)r.hist.shift();saveRev(o);showRev();
+  log('  复习本：'+(pass?(r.done?'这句过关了':'考过，下次 '+STEPS[Math.min(r.step,STEPS.length-1)]+' 天后'):'记下了，明天再考'+(weak.length?'（弱词：'+weak.join(', ')+'）':'')));
+}
+function dueList(){const o=loadRev(),now=Date.now();return Object.keys(o).filter(k=>!o[k].done&&o[k].due<=now).sort((a,b)=>o[a].due-o[b].due)}
+function showRev(){
+  const o=loadRev(),ks=Object.keys(o),due=dueList(),active=ks.filter(k=>!o[k].done),done=ks.length-active.length;
+  let next=null;active.forEach(k=>{if(o[k].due>Date.now()&&(!next||o[k].due<next))next=o[k].due});
+  $('revMsg').textContent='复习本：'+active.length+' 句在复习中，'+done+' 句已过关，今天到期 '+due.length+' 句'+(next&&!due.length?'，下一句 '+new Date(next).toLocaleString()+' 到期':'')+'。整句不到 80 分或有词低于 60 分，就记进来明天再考；考过了间隔 1→3→7→14 天，连过四次算过关，没考过回到明天。';
+  $('revGo').textContent='今日复习（'+due.length+' 句）';$('revGo').disabled=!due.length;
+}
+$('revGo').onclick=()=>{const d=dueList();if(!d.length)return;SENTENCES.length=0;SENTENCES.push(...d);idx=0;custom='';showRef();log('今日复习：'+d.length+' 句');$('ref').scrollIntoView({behavior:'smooth',block:'center'})};
+showRev();
+window.PL.addReview=addReview;window.PL.dueList=dueList;
 </script>
 </body>
 </html>
