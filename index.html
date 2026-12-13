@@ -3,129 +3,158 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>开源音素打分测试 v6 · Speak Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" crossorigin href="https://fonts.googleapis.com/css2?family=Charis+SIL:wght@400;700&display=swap">
+<title>Speak Lab 发音实验室 v7</title>
 <script src="coi-serviceworker.js"></script>
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f6f4ef,#0f1716);--card:light-dark(#fff,#18221f);--ink:light-dark(#14201d,#e9efec);--mute:light-dark(#5b6b66,#9fb0aa);--line:light-dark(#e2ddd2,#2a3633);--teal:light-dark(#0f4c45,#0b3a35);--coral:#ff6a3d;
---good:light-dark(#1f7a4d,#5fd39a);--goodbg:light-dark(#e3f4ea,#143024);--ok:light-dark(#9a6200,#f2b84b);--okbg:light-dark(#fff1d6,#33270f);--bad:light-dark(#c0322b,#ff7b72);--badbg:light-dark(#fde4e1,#3a1714)}
+:root{color-scheme:light dark;
+--bg:light-dark(#EEF1F5,#0F151D);--surface:light-dark(#FFFFFF,#17202B);--sunk:light-dark(#F5F7FA,#121A24);
+--ink:light-dark(#152030,#E6ECF3);--mute:light-dark(#5A6577,#9AA7B8);--line:light-dark(#D7DDE6,#28323F);
+--accent:light-dark(#0B6E8F,#5BC0DE);--accent-ink:light-dark(#FFFFFF,#06222C);--rec:light-dark(#C8364F,#E05A70);
+--good:light-dark(#1D7A50,#5FD39A);--goodbg:light-dark(#E4F4EC,#14301F);--ok:light-dark(#985F00,#F2B84B);--okbg:light-dark(#FFF3D9,#33270F);--bad:light-dark(#BE3049,#FF7B8A);--badbg:light-dark(#FCE6EA,#3A1620);
+--serif:"Charis SIL","Doulos SIL","Gentium Plus",Georgia,serif;--sans:system-ui,-apple-system,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;overflow-x:clip}
-h1,h2{margin:0;line-height:1.15}
-h2{font-size:19px;margin-bottom:8px}
-button,input{font:inherit}
-button{cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:0 16px}
-button:disabled{opacity:.5;cursor:default}
-button:focus-visible,input:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
-input[type=text]{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 12px;font-size:16px;width:100%}
-.top{background:var(--teal);color:#f3faf8;padding:22px max(5vw,16px) 18px}
-.top h1{font-size:clamp(26px,4vw,38px)}
-.top p{margin:6px 0 0;color:#bfe0d9;max-width:64ch}
-.wrap{max-width:900px;margin:0 auto;padding:16px max(4vw,12px) 48px;display:flex;flex-direction:column;gap:14px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px}
-.muted{color:var(--mute);font-size:14px}
-.prim{background:var(--coral);color:#1c0d06;font-weight:600}
-.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
-.track{height:12px;border-radius:99px;background:var(--line);overflow:hidden;margin-top:10px}
-.fill{height:100%;width:0;background:var(--coral);transition:width .3s}
-.ref{font-size:clamp(20px,3vw,26px);font-weight:600;margin:4px 0}
-.ipa{font-family:"Charis SIL","Doulos SIL","Segoe UI","Noto Sans",serif;font-size:18px;overflow-wrap:anywhere}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--sans);overflow-x:clip}
+h1,h2,h3{margin:0;line-height:1.3;font-weight:650}
+h2{font-size:17px}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:10px;min-height:44px;padding:0 16px}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+input[type=text],select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--sunk);padding:0 12px;width:100%}
+.bar{position:sticky;top:0;z-index:5;background:var(--surface);border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:space-between;padding:8px max(4vw,14px)}
+.brand{display:flex;align-items:baseline;gap:10px;font-weight:650}
+.mark{font-family:var(--serif);font-size:24px;line-height:1;color:var(--accent)}
+.model{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.model .track{width:120px;margin:0}
+.tabs{display:flex;gap:2px;overflow-x:auto;max-width:980px;margin:14px auto 0;padding:0 max(4vw,14px)}
+.tabs button{background:transparent;color:var(--mute);border-radius:10px 10px 0 0;white-space:nowrap;border:1px solid transparent;border-bottom:0}
+.tabs button[aria-selected=true]{color:var(--ink);background:var(--surface);border-color:var(--line);font-weight:650;box-shadow:inset 0 3px 0 var(--accent)}
+.wrap{max-width:980px;margin:0 auto;padding:0 max(4vw,14px) 56px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:0 14px 14px 14px;padding:clamp(16px,3vw,28px);display:flex;flex-direction:column;gap:16px;margin-top:-1px}
+.panel[hidden]{display:none}
+.sub{border-top:1px solid var(--line);padding-top:16px;display:flex;flex-direction:column;gap:10px}
+.sets{display:flex;gap:6px;flex-wrap:wrap}
+.sets button{min-height:36px;padding:0 12px;border-radius:999px;background:var(--sunk);border:1px solid var(--line);font-size:14px}
+.sets button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.ref{font-family:var(--serif);font-size:clamp(26px,4.6vw,44px);line-height:1.18;font-weight:700;margin:6px 0 0;letter-spacing:-.005em}
+.ipa{font-family:var(--serif);font-size:19px;color:var(--mute);overflow-wrap:anywhere;margin:0}
+.muted{color:var(--mute);font-size:14px;margin:0}
+.lead{max-width:62ch}
+.prim{background:var(--accent);color:var(--accent-ink);font-weight:650}
+.prim.rec{background:var(--rec);color:#fff;min-width:150px}
+.ghost{background:transparent;border:1px solid var(--line)}
+.file{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);cursor:pointer}
+.file:focus-within{outline:3px solid var(--accent);outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.track{height:6px;border-radius:99px;background:var(--line);overflow:hidden;margin-top:4px}
+.fill{height:100%;width:0;background:var(--accent);transition:width .3s}
 .rec.on{animation:pulse 1.2s infinite}
-@keyframes pulse{50%{box-shadow:0 0 0 10px rgba(255,106,61,.25)}}
+@keyframes pulse{50%{box-shadow:0 0 0 10px color-mix(in srgb,var(--rec) 25%,transparent)}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-.words{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
-.w{border:2px solid var(--c);background:var(--cb);border-radius:12px;padding:6px 10px}
-.w b{font-size:17px}
-.w small{display:block;color:var(--c);font-weight:600;font-size:13px}
+.result{border-top:1px solid var(--line);padding-top:16px;display:flex;flex-direction:column;gap:8px}
+.score{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.big{font-family:var(--serif);font-size:48px;font-weight:700;line-height:1}
+.words{display:flex;flex-wrap:wrap;gap:8px}
+.w{border-left:4px solid var(--c);background:var(--cb);border-radius:8px;padding:8px 12px}
+.w b{font-family:var(--serif);font-size:20px;font-weight:700}
+.w small{display:block;color:var(--c);font-weight:650;font-size:13px}
 .w ul{margin:4px 0 0;padding-left:1.1em;font-size:14px}
-.lv-good{--c:var(--good);--cb:var(--goodbg)}.lv-ok{--c:var(--ok);--cb:var(--okbg)}.lv-bad{--c:var(--bad);--cb:var(--badbg)}
-pre{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0}
-.ph{display:inline-block;border-radius:6px;padding:0 4px;margin:1px;background:var(--cb);color:var(--c);font-weight:600}
-.big{font-size:28px;font-weight:700}
-.warn{color:var(--bad);font-weight:600}
+.lv-good{--c:var(--good);--cb:var(--goodbg)}.lv-ok{--c:var(--ok);--cb:var(--okbg)}.lv-bad{--c:var(--bad);--cb:var(--badbg)}.lv-none{--c:var(--mute);--cb:var(--sunk)}
+.ph{display:inline-block;border-radius:5px;padding:0 4px;margin:1px;background:var(--cb);color:var(--c);font-weight:700}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mute)}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;background:var(--c)}
+pre{background:var(--sunk);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;margin:0;max-height:340px;overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{text-align:left;color:var(--mute);font-weight:600;border-bottom:1px solid var(--line);padding:6px 4px}
+td{padding:6px 4px;border-bottom:1px solid var(--line)}
+#flClock{font-family:var(--serif);font-size:40px;font-weight:700;line-height:1;margin:0;min-height:0}
+.warn{color:var(--bad);font-weight:650}
 .hide{display:none!important}
-select{font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:0 8px}
+audio{max-width:100%;height:40px}
 </style>
 </head>
 <body>
-<header class="top">
-  <h1>开源音素打分 · 测试 v6</h1>
-  <p>模型在你的浏览器里运行，不用账号。这一版：先剪掉前后静音，能多线程就多线程，并且按这句话的标准读音给每个音打分。可以先跑一段母语者原声做对照。</p>
+<header class="bar">
+  <div class="brand"><span class="mark" aria-hidden="true">/ə/</span><span>Speak Lab 发音实验室</span></div>
+  <div class="model"><span class="muted" id="loadMsg">模型未加载，约 340 MB，下载一次后浏览器会缓存</span><div class="track"><div class="fill" id="bar"></div></div><button class="prim" id="load">加载模型</button></div>
 </header>
+<nav class="tabs" aria-label="练习类型">
+  <button data-tab="read" aria-selected="true">跟读打分</button>
+  <button data-tab="shadow" aria-selected="false">影子跟读</button>
+  <button data-tab="flu" aria-selected="false">流利度</button>
+  <button data-tab="me" aria-selected="false">我的进度</button>
+  <button data-tab="lab" aria-selected="false">对照与记录</button>
+</nav>
 <main class="wrap">
-  <section class="card">
-    <h2>1. 加载模型</h2>
-    <p class="muted" style="margin:0">约 340 MB，第一次要下载（换了网址也要重新下一次），之后浏览器会缓存。请连 Wi-Fi。模型：robg/speako-phoneme-recognizer（wav2vec2 XLS-R 300M，TIMIT 音素，Apache-2.0）。</p>
-    <p class="muted" id="thr"></p>
-    <div class="row"><button class="prim" id="load">下载并加载模型</button><span class="muted" id="loadMsg"></span></div>
-    <div class="track"><div class="fill" id="bar"></div></div>
+  <section class="panel" data-panel="read">
+    <div class="sets" id="sets" aria-label="练习组"></div>
+    <div>
+      <p class="ref" id="ref" lang="en"></p>
+      <p class="ipa" id="refIpa"></p>
+    </div>
+    <div class="row">
+      <button class="prim rec" id="rec" disabled>🎙️ 开始录音</button>
+      <label class="file">上传录音文件<input type="file" id="file" accept="audio/*" class="hide"></label>
+      <button class="ghost" id="next">换一句</button>
+    </div>
+    <input type="text" id="own" lang="en" placeholder="或者输入你自己的英文句子，按回车">
+    <p class="muted" id="recMsg">先在右上角加载模型。录音：点一下开始，读完再点一下停止。</p>
+    <div class="result hide" id="res">
+      <div class="score"><span class="big" id="overall"></span><span class="muted">整句平均分，对照标准读音</span><span class="muted" id="resWho"></span></div>
+      <div class="words" id="words"></div>
+      <div class="legend"><span class="lv-good">70 分以上</span><span class="lv-ok">40–69 分</span><span class="lv-bad">40 分以下</span></div>
+      <p class="muted lead">每个音的分数是模型认为你发的就是这个音的把握。“像 /s/”是模型觉得你发得更像哪个音。分数线还没和人工打分校准，先看和母语者的差距。</p>
+      <p class="muted">模型自己自由听到的：</p>
+      <div class="ipa" id="hyp"></div>
+    </div>
   </section>
 
-  <section class="card">
-    <h2>2. 母语者对照（先跑这个）</h2>
-    <p class="muted" style="margin:0">肯尼迪 1961 年就职演说的真人原声，11 秒，约 1.9 MB，来自 transformers.js 官方示例文件。用来看模型给母语者打多少分：如果母语者也被打得很低，问题在模型，不在你。他是波士顿口音，your、for 里的 r 基本不发，这几处分低是正常的。</p>
-    <p class="ref" lang="en">And so, my fellow Americans, ask not what your country can do for you; ask what you can do for your country.</p>
-    <div class="row"><button class="ghost" id="native" disabled>▶ 跑母语者原声</button><audio id="nativeAudio" controls preload="none" src="https://huggingface.co/datasets/Xenova/transformers.js-docs/resolve/main/jfk.wav" style="max-width:100%"></audio></div>
-    <p class="muted">自己找到的母语者录音也能测：在下面第 3 步输入它的原文，再点“上传录音文件”。</p>
-  </section>
-
-  <section class="card">
-    <h2>影子跟读（你电脑里的真人录音）</h2>
-    <p class="muted" style="margin:0">点“选择录音文件夹”，选 D:\下载\英语连读真人录音。录音只在你的浏览器里读，不会上传。先听原声（可放慢），先给原声打一次分，再点“跟读录音”，逐词对比你和原声。</p>
-    <div class="row"><label class="ghost" style="display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);cursor:pointer">选择录音文件夹<input type="file" id="shDir" webkitdirectory multiple class="hide"></label><select id="shSel" style="min-height:44px;border-radius:12px;flex:1 1 240px"></select></div>
-    <div class="row"><button class="ghost" id="shPlay" disabled>▶ 原速</button><button class="ghost" id="shSlow" disabled>▶ 慢速</button><button class="ghost" id="shNative" disabled>给原声打分</button><button class="prim" id="shRec" disabled>🎙️ 跟读录音</button></div>
+  <section class="panel" data-panel="shadow" hidden>
+    <h2>影子跟读</h2>
+    <p class="muted lead">选 D:\下载\英语连读真人录音 这个文件夹。录音只在你的浏览器里读取，不会上传。先听原声，可以放慢，再给原声打一次分，然后跟读，逐词对比你和原声。</p>
+    <div class="row"><label class="file">选择录音文件夹<input type="file" id="shDir" webkitdirectory multiple class="hide"></label><select id="shSel" style="flex:1 1 260px;width:auto"></select></div>
+    <div class="row"><button class="ghost" id="shPlay" disabled>▶ 原速</button><button class="ghost" id="shSlow" disabled>▶ 慢速</button><button class="ghost" id="shNative" disabled>给原声打分</button><button class="prim rec" id="shRec" disabled>🎙️ 跟读录音</button></div>
     <p class="muted" id="shMsg">还没选文件夹。</p>
     <div id="shCmp"></div>
   </section>
 
-  <section class="card">
-    <h2>3. 你读一句</h2>
-    <p class="ref" id="ref" lang="en"></p>
-    <p class="ipa muted" id="refIpa"></p>
-    <div class="row">
-      <button class="ghost" id="next">换一句</button>
-      <input type="text" id="own" lang="en" placeholder="或输入自己的英文句子后按回车" style="flex:1 1 240px">
-    </div>
-    <div class="row" id="sets"></div>
-    <div class="row">
-      <button class="prim rec" id="rec" disabled>🎙️ 开始录音</button>
-      <label class="ghost" style="display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);cursor:pointer">上传录音文件<input type="file" id="file" accept="audio/*" class="hide"></label>
-    </div>
-    <p class="muted" id="recMsg">先加载模型。录音：点一下开始，读完再点一下停止。</p>
-  </section>
-
-  <section class="card hide" id="res">
-    <h2>4. 结果 <span class="muted" id="resWho"></span></h2>
-    <div><span class="big" id="overall"></span> <span class="muted">整句平均（对照标准读音）</span></div>
-    <div class="words" id="words"></div>
-    <p class="muted" style="margin:10px 0 0">每个音的分数 = 模型认为你发的就是这个音的把握。绿 ≥70 · 黄 40–69 · 红 &lt;40。“像 /s/”是模型觉得更像哪个音。分数线还没校准，先看和母语者的差距。</p>
-    <div class="muted" style="margin-top:10px">模型自己自由听到的（旧方法，供参考）：</div>
-    <div class="ipa" id="hyp"></div>
-  </section>
-
-  <section class="card">
-    <h2>流利度：4/3/2 · 自言自语</h2>
-    <p class="muted" style="margin:0">只练流利，不管语法，中途别停下来改错。4/3/2：同一个话题先说 4 分钟，休息 10 秒，再说 3 分钟，再说 2 分钟，看停顿是不是变少、语速是不是变快。“自由说”就是自言自语：用英语描述你正在做的事。这一项不用模型，直接按声音估算停顿和语速（音节数是估计值）。</p>
+  <section class="panel" data-panel="flu" hidden>
+    <h2>4/3/2 和自言自语</h2>
+    <p class="muted lead">只练流利，不管语法，中途别停下来改错。4/3/2：同一个话题先说 4 分钟，休息 10 秒，再说 3 分钟，再说 2 分钟，看停顿是不是变少、语速是不是变快。自由说：用英语描述你正在做的事。这里不用加载模型，停顿和语速直接按声音估算。</p>
     <p class="ref" id="flTopic" lang="en"></p>
-    <div class="row"><button class="ghost" id="flNext">换话题</button><button class="prim" id="fl432">开始 4/3/2</button><button class="ghost" id="flFree">自由说（说完点停止）</button></div>
-    <p class="big" id="flClock"></p>
+    <div class="row"><button class="prim" id="fl432">开始 4/3/2</button><button class="ghost" id="flFree">自由说，说完点停止</button><button class="ghost" id="flNext">换话题</button></div>
+    <p id="flClock"></p>
     <p class="muted" id="flMsg"></p>
     <div id="flRes"></div>
   </section>
 
-  <section class="card">
-    <h2>我的弱音（错音本）</h2>
-    <p class="muted" style="margin:0">只统计你自己的录音，不含母语者原声。按平均分从低到高排，练得越多越准。</p>
-    <div id="weak" class="words"></div>
-    <div class="row"><button class="prim" id="revGo" disabled>今日复习</button><button class="ghost" id="weakClear">清空错音本</button></div>
-    <p class="muted" id="revMsg"></p>
+  <section class="panel" data-panel="me" hidden>
+    <h2>间隔复习</h2>
+    <div class="row"><button class="prim" id="revGo" disabled>今日复习</button></div>
+    <p class="muted lead" id="revMsg"></p>
+    <div class="sub">
+      <h2>我的弱音</h2>
+      <p class="muted lead">只统计你自己的录音，不含母语者原声。按平均分从低到高排，练得越多越准。</p>
+      <div id="weak" class="words"></div>
+      <div class="row"><button class="ghost" id="weakClear">清空错音本</button></div>
+    </div>
   </section>
 
-  <section class="card">
-    <h2>测试记录</h2>
-    <p class="muted" style="margin:0">把这段复制发给 Claude。</p>
-    <pre id="log"></pre>
-    <div class="row"><button class="ghost" id="copy">复制测试记录</button><span class="muted" id="copyMsg"></span><button class="ghost hide" id="one">改用单线程重新打开</button></div>
+  <section class="panel" data-panel="lab" hidden>
+    <h2>母语者对照</h2>
+    <p class="muted lead">肯尼迪 1961 年就职演说的真人原声，11 秒。先看模型给母语者打多少分：母语者也被打低分的地方，问题在模型，不在你。他是波士顿口音，your、for 里的 r 基本不发。</p>
+    <p class="ipa" lang="en" style="color:var(--ink)">And so, my fellow Americans, ask not what your country can do for you; ask what you can do for your country.</p>
+    <div class="row"><button class="ghost" id="native" disabled>▶ 给母语者原声打分</button><audio id="nativeAudio" controls preload="none" src="https://huggingface.co/datasets/Xenova/transformers.js-docs/resolve/main/jfk.wav"></audio></div>
+    <p class="muted" id="thr"></p>
+    <div class="sub">
+      <h2>测试记录</h2>
+      <p class="muted">复制下来发给 Claude。</p>
+      <pre id="log"></pre>
+      <div class="row"><button class="ghost" id="copy">复制测试记录</button><span class="muted" id="copyMsg"></span><button class="ghost hide" id="one">改用单线程重新打开</button></div>
+    </div>
   </section>
 </main>
 
@@ -282,7 +311,7 @@ function log(s){lines.push(s);$('log').textContent=lines.join('\n')}
 const hc=navigator.hardwareConcurrency||1;
 const qp=parseInt(new URLSearchParams(location.search).get('threads')||'',10);
 const threads=window.crossOriginIsolated?(qp>0?qp:Math.min(16,hc)):1;
-log('页面：phoneme-test v6（间隔复习） · '+new Date().toLocaleString());
+log('页面：phoneme-test v7（新界面） · '+new Date().toLocaleString());
 log('浏览器：'+navigator.userAgent);
 log('CPU 线程：'+hc+' · 内存（估计）：'+(navigator.deviceMemory?navigator.deviceMemory+' GB':'?')+' · 安全环境：'+window.isSecureContext+' · 多线程隔离：'+window.crossOriginIsolated+' · 打开方式：'+location.protocol+' · 计算线程：'+threads);
 $('thr').textContent=window.crossOriginIsolated?'多线程已开：用 '+threads+' 个线程计算。':'现在只能单线程（'+(location.protocol==='file:'?'直接打开文件时开不了多线程，放到 GitHub Pages 上才行':'多线程没开成，刷新一次再看')+'）。';
@@ -543,6 +572,16 @@ function showRev(){
 $('revGo').onclick=()=>{const d=dueList();if(!d.length)return;SENTENCES.length=0;SENTENCES.push(...d);idx=0;custom='';showRef();log('今日复习：'+d.length+' 句');$('ref').scrollIntoView({behavior:'smooth',block:'center'})};
 showRev();
 window.PL.addReview=addReview;window.PL.dueList=dueList;
+</script>
+<script>
+(function(){
+  var tabs=[].slice.call(document.querySelectorAll('[data-tab]')),panels=[].slice.call(document.querySelectorAll('[data-panel]'));
+  function showTab(t){tabs.forEach(function(b){b.setAttribute('aria-selected',String(b.dataset.tab===t))});panels.forEach(function(p){p.hidden=p.dataset.panel!==t});try{localStorage.setItem('speaklab-tab',t)}catch(e){}}
+  tabs.forEach(function(b){b.addEventListener('click',function(){showTab(b.dataset.tab)})});
+  var t='read';try{t=localStorage.getItem('speaklab-tab')||'read'}catch(e){}if(!panels.some(function(p){return p.dataset.panel===t}))t='read';showTab(t);window.showTab=showTab;
+  document.getElementById('revGo').addEventListener('click',function(){showTab('read')});
+  document.getElementById('sets').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;[].forEach.call(this.querySelectorAll('button'),function(x){x.setAttribute('aria-pressed',String(x===b))})});
+})();
 </script>
 </body>
 </html>
