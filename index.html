@@ -252,7 +252,7 @@ const lines=[];
 function log(s){lines.push(s);$('log').textContent=lines.join('\n')}
 const hc=navigator.hardwareConcurrency||1;
 const qp=parseInt(new URLSearchParams(location.search).get('threads')||'',10);
-const threads=window.crossOriginIsolated?(qp>0?qp:Math.min(8,hc)):1;
+const threads=window.crossOriginIsolated?(qp>0?qp:Math.min(16,hc)):1;
 log('页面：phoneme-test v3（连读/弱读算对） · '+new Date().toLocaleString());
 log('浏览器：'+navigator.userAgent);
 log('CPU 线程：'+hc+' · 内存（估计）：'+(navigator.deviceMemory?navigator.deviceMemory+' GB':'?')+' · 安全环境：'+window.isSecureContext+' · 多线程隔离：'+window.crossOriginIsolated+' · 打开方式：'+location.protocol+' · 计算线程：'+threads);
