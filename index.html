@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>开源音素打分测试 v2 · Speak Lab</title>
+<script src="coi-serviceworker.js"></script>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f4ef,#0f1716);--card:light-dark(#fff,#18221f);--ink:light-dark(#14201d,#e9efec);--mute:light-dark(#5b6b66,#9fb0aa);--line:light-dark(#e2ddd2,#2a3633);--teal:light-dark(#0f4c45,#0b3a35);--coral:#ff6a3d;
+--good:light-dark(#1f7a4d,#5fd39a);--goodbg:light-dark(#e3f4ea,#143024);--ok:light-dark(#9a6200,#f2b84b);--okbg:light-dark(#fff1d6,#33270f);--bad:light-dark(#c0322b,#ff7b72);--badbg:light-dark(#fde4e1,#3a1714)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;overflow-x:clip}
+h1,h2{margin:0;line-height:1.15}
+h2{font-size:19px;margin-bottom:8px}
+button,input{font:inherit}
+button{cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:0 16px}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+input[type=text]{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 12px;font-size:16px;width:100%}
+.top{background:var(--teal);color:#f3faf8;padding:22px max(5vw,16px) 18px}
+.top h1{font-size:clamp(26px,4vw,38px)}
+.top p{margin:6px 0 0;color:#bfe0d9;max-width:64ch}
+.wrap{max-width:900px;margin:0 auto;padding:16px max(4vw,12px) 48px;display:flex;flex-direction:column;gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px}
+.muted{color:var(--mute);font-size:14px}
+.prim{background:var(--coral);color:#1c0d06;font-weight:600}
+.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.track{height:12px;border-radius:99px;background:var(--line);overflow:hidden;margin-top:10px}
+.fill{height:100%;width:0;background:var(--coral);transition:width .3s}
+.ref{font-size:clamp(20px,3vw,26px);font-weight:600;margin:4px 0}
+.ipa{font-family:"Charis SIL","Doulos SIL","Segoe UI","Noto Sans",serif;font-size:18px;overflow-wrap:anywhere}
+.rec.on{animation:pulse 1.2s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 10px rgba(255,106,61,.25)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.words{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.w{border:2px solid var(--c);background:var(--cb);border-radius:12px;padding:6px 10px}
+.w b{font-size:17px}
+.w small{display:block;color:var(--c);font-weight:600;font-size:13px}
+.w ul{margin:4px 0 0;padding-left:1.1em;font-size:14px}
+.lv-good{--c:var(--good);--cb:var(--goodbg)}.lv-ok{--c:var(--ok);--cb:var(--okbg)}.lv-bad{--c:var(--bad);--cb:var(--badbg)}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0}
+.ph{display:inline-block;border-radius:6px;padding:0 4px;margin:1px;background:var(--cb);color:var(--c);font-weight:600}
+.big{font-size:28px;font-weight:700}
+.warn{color:var(--bad);font-weight:600}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>开源音素打分 · 测试 v2</h1>
+  <p>模型在你的浏览器里运行，不用账号。这一版：先剪掉前后静音，能多线程就多线程，并且按这句话的标准读音给每个音打分。可以先跑一段母语者原声做对照。</p>
+</header>
+<main class="wrap">
+  <section class="card">
+    <h2>1. 加载模型</h2>
+    <p class="muted" style="margin:0">约 340 MB，第一次要下载（换了网址也要重新下一次），之后浏览器会缓存。请连 Wi-Fi。模型：robg/speako-phoneme-recognizer（wav2vec2 XLS-R 300M，TIMIT 音素，Apache-2.0）。</p>
+    <p class="muted" id="thr"></p>
+    <div class="row"><button class="prim" id="load">下载并加载模型</button><span class="muted" id="loadMsg"></span></div>
+    <div class="track"><div class="fill" id="bar"></div></div>
+  </section>
+
+  <section class="card">
+    <h2>2. 母语者对照（先跑这个）</h2>
+    <p class="muted" style="margin:0">肯尼迪 1961 年就职演说的真人原声，11 秒，约 1.9 MB，来自 transformers.js 官方示例文件。用来看模型给母语者打多少分：如果母语者也被打得很低，问题在模型，不在你。他是波士顿口音，your、for 里的 r 基本不发，这几处分低是正常的。</p>
+    <p class="ref" lang="en">And so, my fellow Americans, ask not what your country can do for you; ask what you can do for your country.</p>
+    <div class="row"><button class="ghost" id="native" disabled>▶ 跑母语者原声</button><audio id="nativeAudio" controls preload="none" src="https://huggingface.co/datasets/Xenova/transformers.js-docs/resolve/main/jfk.wav" style="max-width:100%"></audio></div>
+    <p class="muted">自己找到的母语者录音也能测：在下面第 3 步输入它的原文，再点“上传录音文件”。</p>
+  </section>
+
+  <section class="card">
+    <h2>3. 你读一句</h2>
+    <p class="ref" id="ref" lang="en"></p>
+    <p class="ipa muted" id="refIpa"></p>
+    <div class="row">
+      <button class="ghost" id="next">换一句</button>
+      <input type="text" id="own" lang="en" placeholder="或输入自己的英文句子后按回车" style="flex:1 1 240px">
+    </div>
+    <div class="row">
+      <button class="prim rec" id="rec" disabled>🎙️ 开始录音</button>
+      <label class="ghost" style="display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);cursor:pointer">上传录音文件<input type="file" id="file" accept="audio/*" class="hide"></label>
+    </div>
+    <p class="muted" id="recMsg">先加载模型。录音：点一下开始，读完再点一下停止。</p>
+  </section>
+
+  <section class="card hide" id="res">
+    <h2>4. 结果 <span class="muted" id="resWho"></span></h2>
+    <div><span class="big" id="overall"></span> <span class="muted">整句平均（对照标准读音）</span></div>
+    <div class="words" id="words"></div>
+    <p class="muted" style="margin:10px 0 0">每个音的分数 = 模型认为你发的就是这个音的把握。绿 ≥70 · 黄 40–69 · 红 &lt;40。“像 /s/”是模型觉得更像哪个音。分数线还没校准，先看和母语者的差距。</p>
+    <div class="muted" style="margin-top:10px">模型自己自由听到的（旧方法，供参考）：</div>
+    <div class="ipa" id="hyp"></div>
+  </section>
+
+  <section class="card">
+    <h2>测试记录</h2>
+    <p class="muted" style="margin:0">把这段复制发给 Claude。</p>
+    <pre id="log"></pre>
+    <div class="row"><button class="ghost" id="copy">复制测试记录</button><span class="muted" id="copyMsg"></span><button class="ghost hide" id="one">改用单线程重新打开</button></div>
+  </section>
+</main>
+
+<script>
+/* LIB START */
+const ARPA2IPA={AA:'ɑ',AE:'æ',AH:'ə',AO:'ɑ',AW:'aʊ',AY:'aɪ',B:'b',CH:'ʧ',D:'d',DH:'ð',EH:'ɛ',ER:'ɝ',EY:'eɪ',F:'f',G:'g',HH:'h',IH:'ɪ',IY:'i',JH:'ʤ',K:'k',L:'l',M:'m',N:'n',NG:'ŋ',OW:'oʊ',OY:'ɔɪ',P:'p',R:'ɹ',S:'s',SH:'ʃ',T:'t',TH:'θ',UH:'ʊ',UW:'u',V:'v',W:'w',Y:'j',Z:'z',ZH:'ʃ'};
+const VOCAB=['aɪ','aʊ','eɪ','oʊ','ɔɪ','b','d','f','g','h','i','j','k','l','m','n','p','s','t','u','v','w','z','æ','ð','ŋ','ɑ','ə','ɛ','ɝ','ɪ','ɹ','ɾ','ʃ','ʊ','ʤ','ʧ','θ'];
+function refPhones(sentence,dict){
+  const words=[],missing=[];
+  (String(sentence).match(/[A-Za-z]+(?:'[A-Za-z]+)?/g)||[]).forEach(w=>{
+    const e=dict[w.toLowerCase()];
+    if(!e){missing.push(w);words.push({word:w,phones:[],missing:true});return}
+    const phones=e.split(' ').map(a=>{const m=a.match(/^([A-Z]+)(\d)?$/);return {p:ARPA2IPA[m[1]],stress:m[2]==null?null:+m[2]}});
+    words.push({word:w,phones});
+  });
+  return {words,missing};
+}
+/* Phones that count as right for a reference phone. */
+const RED=['ə','ɪ'];
+function acceptSet(p,stress){
+  const s=[p];
+  if(p==='t'||p==='d')s.push('ɾ');
+  if(stress===0&&(RED.includes(p)||p==='ɝ'))RED.forEach(x=>{if(!s.includes(x))s.push(x)});
+  return s;
+}
+/* Trim leading and trailing silence. Frames of 20 ms; keep 0.25 s of padding. */
+function trimSilence(x,sr=16000,pad=0.25){
+  const hop=Math.round(sr*0.02),n=Math.floor(x.length/hop);
+  if(n<3)return {start:0,end:x.length,audio:x,trimmed:false};
+  const rms=new Float64Array(n);
+  for(let f=0;f<n;f++){let s=0;for(let i=f*hop;i<(f+1)*hop;i++)s+=x[i]*x[i];rms[f]=Math.sqrt(s/hop)}
+  const sorted=Array.from(rms).sort((a,b)=>a-b);
+  const peak=sorted[n-1],noise=sorted[Math.floor(n*0.1)];
+  if(peak<1e-3)return {start:0,end:x.length,audio:x,trimmed:false};
+  const thr=Math.max(noise*3,peak*0.06);
+  let a=0;while(a<n&&rms[a]<thr)a++;
+  let b=n-1;while(b>a&&rms[b]<thr)b--;
+  const start=Math.max(0,a*hop-Math.round(pad*sr)),end=Math.min(x.length,(b+1)*hop+Math.round(pad*sr));
+  return {start,end,audio:x.subarray(start,end),trimmed:start>0||end<x.length};
+}
+function lse(a){let m=-Infinity;for(const v of a)if(v>m)m=v;if(m===-Infinity)return m;let s=0;for(const v of a)s+=Math.exp(v-m);return m+Math.log(s)}
+/* logits: Float32Array T*V. vocab: token->id. Returns per-frame log probs and helpers. */
+function prepFrames(data,T,V,vocab,blankId){
+  const lp=[];
+  for(let t=0;t<T;t++){
+    const row=new Float64Array(V);let m=-Infinity;
+    for(let v=0;v<V;v++){row[v]=data[t*V+v];if(row[v]>m)m=row[v]}
+    let s=0;for(let v=0;v<V;v++)s+=Math.exp(row[v]-m);const z=m+Math.log(s);
+    for(let v=0;v<V;v++)row[v]-=z;
+    lp.push(row);
+  }
+  const skipIds=[blankId,vocab['|'],vocab[' ']].filter(v=>v!=null&&v<V);
+  const phoneIds={};VOCAB.forEach(p=>{if(vocab[p]!=null)phoneIds[p]=vocab[p]});
+  const skip=lp.map(r=>lse(skipIds.map(i=>r[i])));
+  return {T,V,lp,skip,skipIds,phoneIds,blankId};
+}
+/* CTC Viterbi forced alignment. targets: array of id arrays (accept sets). Returns [{start,end}] (end exclusive) per target, or null. */
+function forcedAlign(F,targets){
+  const N=targets.length,S=2*N+1,T=F.T;
+  if(N===0||T<N)return null;
+  const em=(s,t)=>s%2===0?F.skip[t]:lse(targets[(s-1)/2].map(i=>F.lp[t][i]));
+  const NEG=-Infinity;
+  let prev=new Float64Array(S).fill(NEG);
+  const back=[];
+  prev[0]=em(0,0);if(S>1)prev[1]=em(1,0);
+  back.push(new Int32Array(S).fill(-1));
+  for(let t=1;t<T;t++){
+    const cur=new Float64Array(S).fill(NEG),bk=new Int32Array(S).fill(-1);
+    for(let s=0;s<S;s++){
+      let best=prev[s],arg=s;
+      if(s>=1&&prev[s-1]>best){best=prev[s-1];arg=s-1}
+      if(s>=2&&s%2===1&&targets[(s-1)/2][0]!==targets[(s-3)/2][0]&&prev[s-2]>best){best=prev[s-2];arg=s-2}
+      if(best===NEG)continue;
+      cur[s]=best+em(s,t);bk[s]=arg;
+    }
+    back.push(bk);prev=cur;
+  }
+  let s=prev[S-1]>=prev[S-2]?S-1:S-2;
+  if(prev[s]===NEG)return null;
+  const path=new Int32Array(T);
+  for(let t=T-1;t>=0;t--){path[t]=s;s=back[t][s]}
+  const segs=targets.map(()=>({start:-1,end:-1}));
+  for(let t=0;t<T;t++){const st=path[t];if(st%2===1){const k=(st-1)/2;if(segs[k].start<0)segs[k].start=t;segs[k].end=t+1}}
+  return segs.every(g=>g.start>=0)?segs:null;
+}
+/* Mean over the segment of P(accepted phones) renormalised over phones only; and the most likely phone. */
+function gopScore(F,seg,acceptIds){
+  const names=Object.keys(F.phoneIds),ids=names.map(n=>F.phoneIds[n]);
+  const tot=new Float64Array(ids.length);let sum=0;
+  for(let t=seg.start;t<seg.end;t++){
+    const r=F.lp[t];let m=-Infinity;for(const i of ids)if(r[i]>m)m=r[i];
+    let z=0;const e=ids.map(i=>{const v=Math.exp(r[i]-m);z+=v;return v});
+    let pa=0;ids.forEach((id,k)=>{const q=e[k]/z;tot[k]+=q;if(acceptIds.includes(id))pa+=q});
+    sum+=pa;
+  }
+  const len=seg.end-seg.start;let bk=0;for(let k=1;k<ids.length;k++)if(tot[k]>tot[bk])bk=k;
+  return {score:Math.round(100*sum/len),heard:names[bk]};
+}
+/* Score every reference phone against the reference reading. */
+function scoreSentence(ref,F){
+  const items=[];
+  ref.words.forEach((w,wi)=>w.phones.forEach(p=>{
+    const acc=acceptSet(p.p,p.stress).filter(x=>F.phoneIds[x]!=null);
+    items.push({w:wi,p:p.p,stress:p.stress,acc,ids:acc.map(x=>F.phoneIds[x])});
+  }));
+  const segs=forcedAlign(F,items.map(it=>it.ids));
+  if(!segs)return null;
+  items.forEach((it,k)=>{const g=gopScore(F,segs[k],it.ids);it.start=segs[k].start;it.end=segs[k].end;it.score=g.score;it.heard=g.heard;it.wrongAs=it.acc.includes(g.heard)?null:g.heard});
+  const words=ref.words.map((w,wi)=>{
+    const ph=items.filter(it=>it.w===wi);
+    return {word:w.word,missing:!!w.missing,phones:ph,score:ph.length?Math.round(ph.reduce((a,b)=>a+b.score,0)/ph.length):null};
+  });
+  const all=items.length?Math.round(items.reduce((a,b)=>a+b.score,0)/items.length):null;
+  return {words,items,overall:all};
+}
+/* Greedy CTC decode of the same frames (what the model hears freely). */
+function greedy(F,id2tok){
+  let out='',last=-1;
+  for(let t=0;t<F.T;t++){
+    const r=F.lp[t];let b=0;for(let v=1;v<F.V;v++)if(r[v]>r[b])b=v;
+    if(b!==last){const tok=id2tok[b];if(b===F.blankId||tok==null||tok==='[UNK]'||tok==='[PAD]'){}else if(tok==='|'||tok===' '){if(out&&!out.endsWith(' '))out+=' '}else out+=tok}
+    last=b;
+  }
+  return out.trim();
+}
+function level(s){return s==null?'none':s>=70?'good':s>=40?'ok':'bad'}
+/* LIB END */
+
+window.PL={refPhones,trimSilence,prepFrames,scoreSentence,greedy,level};
+</script>
+
+<script type="module">
+const $=id=>document.getElementById(id);
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const TJS='https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js';
+const MID='robg/speako-phoneme-recognizer';
+const JFK_TEXT='And so, my fellow Americans, ask not what your country can do for you; ask what you can do for your country.';
+const lines=[];
+function log(s){lines.push(s);$('log').textContent=lines.join('\n')}
+const hc=navigator.hardwareConcurrency||1;
+const qp=parseInt(new URLSearchParams(location.search).get('threads')||'',10);
+const threads=window.crossOriginIsolated?(qp>0?qp:Math.min(8,hc)):1;
+log('页面：phoneme-test v2 · '+new Date().toLocaleString());
+log('浏览器：'+navigator.userAgent);
+log('CPU 线程：'+hc+' · 内存（估计）：'+(navigator.deviceMemory?navigator.deviceMemory+' GB':'?')+' · 安全环境：'+window.isSecureContext+' · 多线程隔离：'+window.crossOriginIsolated+' · 打开方式：'+location.protocol+' · 计算线程：'+threads);
+$('thr').textContent=window.crossOriginIsolated?'多线程已开：用 '+threads+' 个线程计算。':'现在只能单线程（'+(location.protocol==='file:'?'直接打开文件时开不了多线程，放到 GitHub Pages 上才行':'多线程没开成，刷新一次再看')+'）。';
+if(qp>0)$('one').textContent='恢复自动线程数';
+
+const SENTENCES=['Could you tell me where the library is?','I think three hours of practice is better than worrying.','The weather this weekend is supposed to be really nice.',"She didn't come to the party, but she sent me a text.",'Our engineering project is due next Friday.'];
+let idx=0,custom='',dict=null,M=null,busy=false;
+const refText=()=>custom||SENTENCES[idx];
+async function loadDict(){
+  if(dict)return dict;
+  const t=performance.now();
+  dict=(await import('https://cdn.jsdelivr.net/npm/cmu-pronouncing-dictionary@3.0.0/index.js')).dictionary;
+  log('词典 CMUdict 加载：'+((performance.now()-t)/1000).toFixed(1)+' 秒');return dict;
+}
+async function showRef(){
+  $('ref').textContent=refText();$('refIpa').textContent='标准读音加载中……';
+  try{const r=PL.refPhones(refText(),await loadDict());
+    $('refIpa').textContent='/ '+r.words.map(w=>w.missing?'?':w.phones.map(p=>p.p).join('')).join(' ')+' /'+(r.missing.length?'（词典里没有，不评：'+r.missing.join(', ')+'）':'');
+  }catch(e){$('refIpa').textContent='词典没加载上：'+(e&&e.message||e)}
+}
+$('next').onclick=()=>{custom='';idx=(idx+1)%SENTENCES.length;showRef()};
+$('own').addEventListener('keydown',e=>{if(e.key==='Enter'){const v=$('own').value.trim();if(v){custom=v;showRef()}}});
+showRef();
+$('one').onclick=()=>{const u=new URL(location.href);if(qp>0)u.searchParams.delete('threads');else u.searchParams.set('threads','1');location.href=u.href};
+
+$('load').onclick=async()=>{
+  if(M||busy)return;busy=true;$('load').disabled=true;
+  const t=performance.now(),files={};
+  const prog=p=>{
+    if(p.status==='progress'&&p.file){files[p.file]={loaded:p.loaded||0,total:p.total||0}}
+    const L=Object.values(files).reduce((a,f)=>a+f.loaded,0),Tt=Object.values(files).reduce((a,f)=>a+f.total,0);
+    if(Tt){$('bar').style.width=Math.min(100,100*L/Tt).toFixed(1)+'%';$('loadMsg').textContent='已下载 '+(L/1048576).toFixed(0)+' / '+(Tt/1048576).toFixed(0)+' MB'}
+  };
+  $('loadMsg').textContent='正在加载程序……';
+  try{
+    const {AutoModelForCTC,AutoProcessor,env}=await import(TJS);
+    env.allowLocalModels=false;
+    env.backends.onnx.wasm.numThreads=threads;
+    const processor=await AutoProcessor.from_pretrained(MID,{progress_callback:prog});
+    const model=await AutoModelForCTC.from_pretrained(MID,{dtype:'q8',device:'wasm',progress_callback:prog});
+    const vocab=await (await fetch('https://huggingface.co/'+MID+'/resolve/main/vocab.json')).json();
+    const id2={};for(const k in vocab)id2[vocab[k]]=k;
+    const cfg=model.config||{};
+    const blankId=Number.isInteger(cfg.pad_token_id)?cfg.pad_token_id:vocab['[PAD]'];
+    M={processor,model,vocab,id2,blankId};
+    const sec=(performance.now()-t)/1000,Tt=Object.values(files).reduce((a,f)=>a+f.total,0);
+    $('bar').style.width='100%';$('loadMsg').textContent='加载好了，用了 '+sec.toFixed(1)+' 秒。';
+    log('模型加载：'+sec.toFixed(1)+' 秒，文件合计 '+(Tt/1048576).toFixed(0)+' MB（很快且合计很小多半是从缓存读的）· 空白符 id '+blankId+'（'+id2[blankId]+'）· 实际线程 '+env.backends.onnx.wasm.numThreads);
+    $('rec').disabled=false;$('native').disabled=false;
+  }catch(e){
+    M=null;$('loadMsg').textContent='';$('loadMsg').appendChild(el('span','warn','加载失败：'+String(e&&e.message||e).slice(0,200)));
+    log('模型加载失败（线程 '+threads+'）：'+String(e&&e.message||e).slice(0,300));
+    if(threads>1){$('one').classList.remove('hide');$('loadMsg').appendChild(el('span',null,' 可以点下面“改用单线程重新打开”再试。'))}
+    else $('load').disabled=false;
+  }
+  busy=false;
+};
+
+async function toMono16k(buf){
+  const ctx=new AudioContext({sampleRate:16000});
+  try{const ab=await ctx.decodeAudioData(buf);const out=new Float32Array(ab.length);
+    for(let c=0;c<ab.numberOfChannels;c++){const d=ab.getChannelData(c);for(let i=0;i<d.length;i++)out[i]+=d[i]/ab.numberOfChannels}
+    return out;}finally{ctx.close()}
+}
+
+async function run(buf,how,text){
+  if(!M)return;
+  busy=true;$('recMsg').textContent='打分中……';
+  try{
+    const raw=await toMono16k(buf);
+    const tr=PL.trimSilence(raw,16000);const audio=tr.audio;
+    const t1=performance.now();
+    const inputs=await M.processor(audio);
+    const t2=performance.now();
+    const out=await M.model(inputs);
+    const t3=performance.now();
+    const lg=out.logits,[,T,V]=lg.dims;
+    const F=PL.prepFrames(lg.data,T,V,M.vocab,M.blankId);
+    const ref=PL.refPhones(text,await loadDict());
+    const sc=PL.scoreSentence(ref,F);
+    const heard=PL.greedy(F,M.id2);
+    const t4=performance.now();
+    render(sc,heard,how);
+    const dur=audio.length/16000;
+    $('recMsg').textContent='打分用了 '+((t4-t1)/1000).toFixed(2)+' 秒（剪掉静音后 '+dur.toFixed(1)+' 秒）。';
+    log('['+how+'] 原长 '+(raw.length/16000).toFixed(1)+' 秒，剪后 '+dur.toFixed(1)+' 秒 · 预处理 '+((t2-t1)/1000).toFixed(2)+' 秒，模型 '+((t3-t2)/1000).toFixed(2)+' 秒，对齐打分 '+((t4-t3)/1000).toFixed(2)+' 秒 · 帧数 '+T);
+    log('  句子：'+text);
+    log('  自由听到：'+heard);
+    if(!sc){log('  对齐失败（录音太短或没声音）');return}
+    log('  整句 '+sc.overall+' · 逐词：'+sc.words.map(w=>w.word+' '+(w.score==null?'?':w.score)+(w.phones.some(p=>p.score<70)?'('+w.phones.filter(p=>p.score<70).map(p=>p.p+p.score+(p.wrongAs?'像'+p.wrongAs:'')).join(',')+')':'')).join(' · '));
+  }catch(e){
+    $('recMsg').textContent='';$('recMsg').appendChild(el('span','warn','出错了：'+String(e&&e.message||e).slice(0,200)));
+    log('打分出错：'+String(e&&e.message||e).slice(0,300));
+  }finally{busy=false}
+}
+
+function render(sc,heard,how){
+  $('res').classList.remove('hide');$('resWho').textContent='· '+how;
+  $('hyp').textContent='/ '+heard+' /';
+  const box=$('words');box.textContent='';
+  if(!sc){$('overall').textContent='—';box.appendChild(el('p','warn','没对齐上：录音太短、没声音，或者读的不是这句。'));return}
+  $('overall').textContent=sc.overall;
+  sc.words.forEach(w=>{
+    const d=el('div','w lv-'+(w.missing?'ok':PL.level(w.score)));
+    const b=el('b',null,w.word);b.lang='en';d.appendChild(b);
+    d.appendChild(el('small',null,w.missing?'词典里没有，不评':w.score+' 分'));
+    if(w.phones.length){
+      const row=el('div','ipa');
+      w.phones.forEach(p=>{const s=el('span','ph lv-'+PL.level(p.score),p.p);s.title=p.score+' 分'+(p.wrongAs?'，像 /'+p.wrongAs+'/':'');row.appendChild(s)});
+      d.appendChild(row);
+      const bad=w.phones.filter(p=>p.score<70);
+      if(bad.length){const ul=el('ul');bad.forEach(p=>ul.appendChild(el('li','ipa','/'+p.p+'/ '+p.score+' 分'+(p.wrongAs?'，像 /'+p.wrongAs+'/':''))));d.appendChild(ul)}
+    }
+    box.appendChild(d);
+  });
+  $('res').scrollIntoView({behavior:'smooth',block:'start'});
+}
+
+$('native').onclick=async()=>{
+  if(busy||!M)return;
+  $('recMsg').textContent='';$('native').disabled=true;
+  try{const r=await fetch($('nativeAudio').src);if(!r.ok)throw new Error('HTTP '+r.status);await run(await r.arrayBuffer(),'母语者原声 JFK',JFK_TEXT)}
+  catch(e){log('母语者原声下载失败：'+String(e&&e.message||e).slice(0,200));alert('母语者原声没下载下来：'+(e&&e.message||e))}
+  $('native').disabled=false;
+};
+
+let mr=null,chunks=[],stream=null;
+$('rec').onclick=async()=>{
+  if(mr&&mr.state==='recording'){mr.stop();return}
+  if(busy||!M)return;
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.isSecureContext){
+    $('recMsg').textContent='这样打开时浏览器不给麦克风（要 https 网址）。可以先用“上传录音文件”。';
+    log('麦克风：不可用（'+location.protocol+'，安全环境 '+window.isSecureContext+'）');return;
+  }
+  try{stream=await navigator.mediaDevices.getUserMedia({audio:true})}
+  catch(e){$('recMsg').textContent='麦克风打不开：'+(e&&e.name||e)+'。在地址栏左边的图标里允许麦克风后再试。';log('麦克风：打不开 '+(e&&e.name));return}
+  chunks=[];mr=new MediaRecorder(stream);
+  mr.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+  mr.onstop=async()=>{
+    stream.getTracks().forEach(t=>t.stop());$('rec').classList.remove('on');$('rec').textContent='🎙️ 开始录音';
+    const blob=new Blob(chunks,{type:mr.mimeType});mr=null;
+    await run(await blob.arrayBuffer(),'麦克风',refText());
+  };
+  mr.start();$('rec').classList.add('on');$('rec').textContent='⏹ 读完了，停止';$('recMsg').textContent='正在录音……读完点“停止”。';
+};
+$('file').onchange=async()=>{
+  const f=$('file').files[0];if(!f)return;
+  if(!M){$('recMsg').textContent='先加载模型。';return}
+  await run(await f.arrayBuffer(),'上传 '+f.name.slice(-30),refText());$('file').value='';
+};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('log').textContent);$('copyMsg').textContent='已复制'}catch(e){$('copyMsg').textContent='复制不了，长按上面的文字手动复制'}};
+</script>
+</body>
+</html>
