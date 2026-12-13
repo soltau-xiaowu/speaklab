@@ -315,7 +315,7 @@ function log(s){lines.push(s);$('log').textContent=lines.join('\n')}
 const hc=navigator.hardwareConcurrency||1;
 const qp=parseInt(new URLSearchParams(location.search).get('threads')||'',10);
 const threads=window.crossOriginIsolated?(qp>0?qp:Math.min(16,hc)):1;
-log('页面：phoneme-test v7（新界面） · '+new Date().toLocaleString());
+log('页面：phoneme-test v8（分块下载） · '+new Date().toLocaleString());
 log('浏览器：'+navigator.userAgent);
 log('CPU 线程：'+hc+' · 内存（估计）：'+(navigator.deviceMemory?navigator.deviceMemory+' GB':'?')+' · 安全环境：'+window.isSecureContext+' · 多线程隔离：'+window.crossOriginIsolated+' · 打开方式：'+location.protocol+' · 计算线程：'+threads);
 $('thr').textContent=window.crossOriginIsolated?'多线程已开：用 '+threads+' 个线程计算。':'现在只能单线程（'+(location.protocol==='file:'?'直接打开文件时开不了多线程，放到 GitHub Pages 上才行':'多线程没开成，刷新一次再看')+'）。';
@@ -343,6 +343,28 @@ showRef();
 Object.keys(SETS).forEach(k=>{const b=el('button','ghost',k);b.onclick=()=>{SENTENCES.length=0;SENTENCES.push(...SETS[k]);idx=0;custom='';showRef();log('练习组：'+k)};$('sets').appendChild(b)});
 $('one').onclick=()=>{const u=new URL(location.href);if(qp>0)u.searchParams.delete('threads');else u.searchParams.set('threads','1');location.href=u.href};
 
+/* 分块下载模型：每块 8 MB，失败自动重试，已下的块存起来，下次接着下 */
+async function ensureModel(onp){
+  const url='https://huggingface.co/'+MID+'/resolve/main/onnx/model_quantized.onnx';
+  let cache,parts;try{cache=await caches.open('transformers-cache');parts=await caches.open('speaklab-parts')}catch(e){return}
+  if(await cache.match(url))return;
+  const h=await fetch(url,{method:'HEAD'});const size=+h.headers.get('content-length')||0;if(!size)return;
+  const CH=8<<20,blobs=[];let got=0;
+  for(let s=0;s<size;s+=CH){
+    const e=Math.min(size,s+CH)-1,key=url+'#'+s+'-'+e;let b=null;
+    const old=await parts.match(key);if(old){b=await old.blob();if(b.size!==e-s+1)b=null}
+    for(let k=1;!b;k++){
+      try{const r=await fetch(url,{headers:{Range:'bytes='+s+'-'+e}});if(r.status!==206){try{r.body&&r.body.cancel()}catch(x){}if(s===0)return;throw new Error('HTTP '+r.status)}
+        const x=await r.blob();if(x.size!==e-s+1)throw new Error('块不完整');b=x;await parts.put(key,new Response(x));}
+      catch(err){if(k>=8)throw err;onp(got,size,'网络断了，第 '+k+' 次重试……');await new Promise(z=>setTimeout(z,1500*k))}
+    }
+    blobs.push(b);got+=b.size;onp(got,size);
+  }
+  await cache.put(url,new Response(new Blob(blobs),{headers:{'content-type':'application/octet-stream','content-length':String(size)}}));
+  try{await caches.delete('speaklab-parts')}catch(e){}
+  log('模型分块下载完成：'+(size/1048576).toFixed(0)+' MB');
+}
+
 $('load').onclick=async()=>{
   if(M||busy)return;busy=true;$('load').disabled=true;
   const t=performance.now(),files={};
@@ -353,6 +375,8 @@ $('load').onclick=async()=>{
   };
   $('loadMsg').textContent='正在加载程序……';
   try{
+    await ensureModel((g,t,m)=>{$('bar').style.width=(100*g/t).toFixed(1)+'%';$('loadMsg').textContent=m||('分块下载模型 '+(g/1048576).toFixed(0)+' / '+(t/1048576).toFixed(0)+' MB，断了会自动续传')});
+    $('loadMsg').textContent='模型已在本机，正在启动……';
     const {AutoModelForCTC,AutoProcessor,env}=await import(TJS);
     env.allowLocalModels=false;
     env.backends.onnx.wasm.numThreads=threads;
