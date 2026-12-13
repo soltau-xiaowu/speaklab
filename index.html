@@ -314,8 +314,8 @@ const lines=[];
 function log(s){lines.push(s);$('log').textContent=lines.join('\n')}
 const hc=navigator.hardwareConcurrency||1;
 const qp=parseInt(new URLSearchParams(location.search).get('threads')||'',10);
-const threads=window.crossOriginIsolated?(qp>0?qp:Math.min(16,hc)):1;
-log('页面：phoneme-test v8（分块下载） · '+new Date().toLocaleString());
+const threads=window.crossOriginIsolated?(qp>0?qp:Math.min(16,Math.max(4,hc))):1;
+log('页面：phoneme-test v9（手机修复） · '+new Date().toLocaleString());
 log('浏览器：'+navigator.userAgent);
 log('CPU 线程：'+hc+' · 内存（估计）：'+(navigator.deviceMemory?navigator.deviceMemory+' GB':'?')+' · 安全环境：'+window.isSecureContext+' · 多线程隔离：'+window.crossOriginIsolated+' · 打开方式：'+location.protocol+' · 计算线程：'+threads);
 $('thr').textContent=window.crossOriginIsolated?'多线程已开：用 '+threads+' 个线程计算。':'现在只能单线程（'+(location.protocol==='file:'?'直接打开文件时开不了多线程，放到 GitHub Pages 上才行':'多线程没开成，刷新一次再看')+'）。';
@@ -409,7 +409,7 @@ async function toMono16k(buf){
 
 async function run(buf,how,text){
   if(!M)return;
-  busy=true;$('recMsg').textContent='打分中……';
+  busy=true;const tS=Date.now(),tick=()=>{$('recMsg').textContent='打分中…… 已用 '+Math.round((Date.now()-tS)/1000)+' 秒，手机上会慢一些';if($('shMsg')&&SH&&SH.cur)$('shMsg').textContent=$('recMsg').textContent};tick();const tmr=setInterval(tick,500);
   try{
     const raw=await toMono16k(buf);
     const tr=PL.trimSilence(raw,16000);const audio=tr.audio;
@@ -438,7 +438,7 @@ async function run(buf,how,text){
   }catch(e){
     $('recMsg').textContent='';$('recMsg').appendChild(el('span','warn','出错了：'+String(e&&e.message||e).slice(0,200)));
     log('打分出错：'+String(e&&e.message||e).slice(0,300));
-  }finally{busy=false}
+  }finally{busy=false;clearInterval(tmr)}
 }
 
 const WK='speaklab-weak-v1';
@@ -473,6 +473,7 @@ function render(sc,heard,how){
 
 $('native').onclick=async()=>{
   if(busy||!M)return;
+  if(window.showTab)showTab('read');
   $('recMsg').textContent='';$('native').disabled=true;
   try{const r=await fetch($('nativeAudio').src);if(!r.ok)throw new Error('HTTP '+r.status);await run(await r.arrayBuffer(),'母语者原声 JFK',JFK_TEXT)}
   catch(e){log('母语者原声下载失败：'+String(e&&e.message||e).slice(0,200));alert('母语者原声没下载下来：'+(e&&e.message||e))}
