@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>开源音素打分测试 v3 · Speak Lab</title>
+<title>开源音素打分测试 v4 · Speak Lab</title>
 <script src="coi-serviceworker.js"></script>
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f6f4ef,#0f1716);--card:light-dark(#fff,#18221f);--ink:light-dark(#14201d,#e9efec);--mute:light-dark(#5b6b66,#9fb0aa);--line:light-dark(#e2ddd2,#2a3633);--teal:light-dark(#0f4c45,#0b3a35);--coral:#ff6a3d;
@@ -48,7 +48,7 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding
 </head>
 <body>
 <header class="top">
-  <h1>开源音素打分 · 测试 v3</h1>
+  <h1>开源音素打分 · 测试 v4</h1>
   <p>模型在你的浏览器里运行，不用账号。这一版：先剪掉前后静音，能多线程就多线程，并且按这句话的标准读音给每个音打分。可以先跑一段母语者原声做对照。</p>
 </header>
 <main class="wrap">
@@ -76,6 +76,7 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding
       <button class="ghost" id="next">换一句</button>
       <input type="text" id="own" lang="en" placeholder="或输入自己的英文句子后按回车" style="flex:1 1 240px">
     </div>
+    <div class="row" id="sets"></div>
     <div class="row">
       <button class="prim rec" id="rec" disabled>🎙️ 开始录音</button>
       <label class="ghost" style="display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);cursor:pointer">上传录音文件<input type="file" id="file" accept="audio/*" class="hide"></label>
@@ -90,6 +91,13 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding
     <p class="muted" style="margin:10px 0 0">每个音的分数 = 模型认为你发的就是这个音的把握。绿 ≥70 · 黄 40–69 · 红 &lt;40。“像 /s/”是模型觉得更像哪个音。分数线还没校准，先看和母语者的差距。</p>
     <div class="muted" style="margin-top:10px">模型自己自由听到的（旧方法，供参考）：</div>
     <div class="ipa" id="hyp"></div>
+  </section>
+
+  <section class="card">
+    <h2>我的弱音（错音本）</h2>
+    <p class="muted" style="margin:0">只统计你自己的录音，不含母语者原声。按平均分从低到高排，练得越多越准。</p>
+    <div id="weak" class="words"></div>
+    <div class="row"><button class="ghost" id="weakClear">清空记录</button></div>
   </section>
 
   <section class="card">
@@ -253,13 +261,14 @@ function log(s){lines.push(s);$('log').textContent=lines.join('\n')}
 const hc=navigator.hardwareConcurrency||1;
 const qp=parseInt(new URLSearchParams(location.search).get('threads')||'',10);
 const threads=window.crossOriginIsolated?(qp>0?qp:Math.min(16,hc)):1;
-log('页面：phoneme-test v3（连读/弱读算对） · '+new Date().toLocaleString());
+log('页面：phoneme-test v4（练习组+错音本） · '+new Date().toLocaleString());
 log('浏览器：'+navigator.userAgent);
 log('CPU 线程：'+hc+' · 内存（估计）：'+(navigator.deviceMemory?navigator.deviceMemory+' GB':'?')+' · 安全环境：'+window.isSecureContext+' · 多线程隔离：'+window.crossOriginIsolated+' · 打开方式：'+location.protocol+' · 计算线程：'+threads);
 $('thr').textContent=window.crossOriginIsolated?'多线程已开：用 '+threads+' 个线程计算。':'现在只能单线程（'+(location.protocol==='file:'?'直接打开文件时开不了多线程，放到 GitHub Pages 上才行':'多线程没开成，刷新一次再看')+'）。';
 if(qp>0)$('one').textContent='恢复自动线程数';
 
 const SENTENCES=['Could you tell me where the library is?','I think three hours of practice is better than worrying.','The weather this weekend is supposed to be really nice.',"She didn't come to the party, but she sent me a text.",'Our engineering project is due next Friday.'];
+const SETS={'日常句':SENTENCES.slice(),'w 专练':['We were walking with William.','Where will we watch the window?','What a wonderful wedding.'],'l / n 专练':['The library is located on the left.','Let me look at the long list.','No one knows, but Lily likes lemons.'],'w / v 对比':['Very well, I will wait.','The vest is in the west.','Vivian wears a white veil.'],'th 专练':['I think these three things are worth it.','Thank you for the other one.','This is the third Thursday.']};
 let idx=0,custom='',dict=null,M=null,busy=false;
 const refText=()=>custom||SENTENCES[idx];
 async function loadDict(){
@@ -277,6 +286,7 @@ async function showRef(){
 $('next').onclick=()=>{custom='';idx=(idx+1)%SENTENCES.length;showRef()};
 $('own').addEventListener('keydown',e=>{if(e.key==='Enter'){const v=$('own').value.trim();if(v){custom=v;showRef()}}});
 showRef();
+Object.keys(SETS).forEach(k=>{const b=el('button','ghost',k);b.onclick=()=>{SENTENCES.length=0;SENTENCES.push(...SETS[k]);idx=0;custom='';showRef();log('练习组：'+k)};$('sets').appendChild(b)});
 $('one').onclick=()=>{const u=new URL(location.href);if(qp>0)u.searchParams.delete('threads');else u.searchParams.set('threads','1');location.href=u.href};
 
 $('load').onclick=async()=>{
@@ -337,6 +347,7 @@ async function run(buf,how,text){
     const heard=PL.greedy(F,M.id2);
     const t4=performance.now();
     render(sc,heard,how);
+    if(sc&&how!=='母语者原声 JFK')addWeak(sc);
     const dur=audio.length/16000;
     $('recMsg').textContent='打分用了 '+((t4-t1)/1000).toFixed(2)+' 秒（剪掉静音后 '+dur.toFixed(1)+' 秒）。';
     log('['+how+'] 原长 '+(raw.length/16000).toFixed(1)+' 秒，剪后 '+dur.toFixed(1)+' 秒 · 预处理 '+((t2-t1)/1000).toFixed(2)+' 秒，模型 '+((t3-t2)/1000).toFixed(2)+' 秒，对齐打分 '+((t4-t3)/1000).toFixed(2)+' 秒 · 帧数 '+T);
@@ -349,6 +360,14 @@ async function run(buf,how,text){
     log('打分出错：'+String(e&&e.message||e).slice(0,300));
   }finally{busy=false}
 }
+
+const WK='speaklab-weak-v1';
+function loadWeak(){try{return JSON.parse(localStorage.getItem(WK))||{}}catch(e){return {}}}
+function saveWeak(o){try{localStorage.setItem(WK,JSON.stringify(o))}catch(e){}}
+function addWeak(sc){const o=loadWeak();sc.items.forEach(it=>{const r=o[it.p]||(o[it.p]={n:0,sum:0,low:0,as:{}});r.n++;r.sum+=it.score;if(it.score<70){r.low++;if(it.wrongAs)r.as[it.wrongAs]=(r.as[it.wrongAs]||0)+1}});saveWeak(o);showWeak()}
+function showWeak(){const o=loadWeak(),box=$('weak');box.textContent='';const ks=Object.keys(o).filter(k=>o[k].n>0).sort((a,b)=>o[a].sum/o[a].n-o[b].sum/o[b].n);if(!ks.length){box.appendChild(el('p','muted','还没有记录。录一句就会出现。'));return}ks.slice(0,12).forEach(k=>{const r=o[k],avg=Math.round(r.sum/r.n);const d=el('div','w lv-'+PL.level(avg));d.appendChild(el('b','ipa','/'+k+'/'));const top=Object.entries(r.as).sort((a,b)=>b[1]-a[1])[0];d.appendChild(el('small',null,avg+' 分 · 读了 '+r.n+' 次 · 低分 '+r.low+' 次'+(top?' · 常像 /'+top[0]+'/':'')));box.appendChild(d)})}
+showWeak();
+$('weakClear').onclick=()=>{if(confirm('清空错音本？')){saveWeak({});showWeak()}};
 
 function render(sc,heard,how){
   $('res').classList.remove('hide');$('resWho').textContent='· '+how;
