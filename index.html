@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>开源音素打分测试 v4 · Speak Lab</title>
+<title>开源音素打分测试 v5 · Speak Lab</title>
 <script src="coi-serviceworker.js"></script>
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f6f4ef,#0f1716);--card:light-dark(#fff,#18221f);--ink:light-dark(#14201d,#e9efec);--mute:light-dark(#5b6b66,#9fb0aa);--line:light-dark(#e2ddd2,#2a3633);--teal:light-dark(#0f4c45,#0b3a35);--coral:#ff6a3d;
@@ -44,11 +44,12 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding
 .big{font-size:28px;font-weight:700}
 .warn{color:var(--bad);font-weight:600}
 .hide{display:none!important}
+select{font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:0 8px}
 </style>
 </head>
 <body>
 <header class="top">
-  <h1>开源音素打分 · 测试 v4</h1>
+  <h1>开源音素打分 · 测试 v5</h1>
   <p>模型在你的浏览器里运行，不用账号。这一版：先剪掉前后静音，能多线程就多线程，并且按这句话的标准读音给每个音打分。可以先跑一段母语者原声做对照。</p>
 </header>
 <main class="wrap">
@@ -66,6 +67,15 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding
     <p class="ref" lang="en">And so, my fellow Americans, ask not what your country can do for you; ask what you can do for your country.</p>
     <div class="row"><button class="ghost" id="native" disabled>▶ 跑母语者原声</button><audio id="nativeAudio" controls preload="none" src="https://huggingface.co/datasets/Xenova/transformers.js-docs/resolve/main/jfk.wav" style="max-width:100%"></audio></div>
     <p class="muted">自己找到的母语者录音也能测：在下面第 3 步输入它的原文，再点“上传录音文件”。</p>
+  </section>
+
+  <section class="card">
+    <h2>影子跟读（你电脑里的真人录音）</h2>
+    <p class="muted" style="margin:0">点“选择录音文件夹”，选 D:\下载\英语连读真人录音。录音只在你的浏览器里读，不会上传。先听原声（可放慢），先给原声打一次分，再点“跟读录音”，逐词对比你和原声。</p>
+    <div class="row"><label class="ghost" style="display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);cursor:pointer">选择录音文件夹<input type="file" id="shDir" webkitdirectory multiple class="hide"></label><select id="shSel" style="min-height:44px;border-radius:12px;flex:1 1 240px"></select></div>
+    <div class="row"><button class="ghost" id="shPlay" disabled>▶ 原速</button><button class="ghost" id="shSlow" disabled>▶ 慢速</button><button class="ghost" id="shNative" disabled>给原声打分</button><button class="prim" id="shRec" disabled>🎙️ 跟读录音</button></div>
+    <p class="muted" id="shMsg">还没选文件夹。</p>
+    <div id="shCmp"></div>
   </section>
 
   <section class="card">
@@ -91,6 +101,16 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding
     <p class="muted" style="margin:10px 0 0">每个音的分数 = 模型认为你发的就是这个音的把握。绿 ≥70 · 黄 40–69 · 红 &lt;40。“像 /s/”是模型觉得更像哪个音。分数线还没校准，先看和母语者的差距。</p>
     <div class="muted" style="margin-top:10px">模型自己自由听到的（旧方法，供参考）：</div>
     <div class="ipa" id="hyp"></div>
+  </section>
+
+  <section class="card">
+    <h2>流利度：4/3/2 · 自言自语</h2>
+    <p class="muted" style="margin:0">只练流利，不管语法，中途别停下来改错。4/3/2：同一个话题先说 4 分钟，休息 10 秒，再说 3 分钟，再说 2 分钟，看停顿是不是变少、语速是不是变快。“自由说”就是自言自语：用英语描述你正在做的事。这一项不用模型，直接按声音估算停顿和语速（音节数是估计值）。</p>
+    <p class="ref" id="flTopic" lang="en"></p>
+    <div class="row"><button class="ghost" id="flNext">换话题</button><button class="prim" id="fl432">开始 4/3/2</button><button class="ghost" id="flFree">自由说（说完点停止）</button></div>
+    <p class="big" id="flClock"></p>
+    <p class="muted" id="flMsg"></p>
+    <div id="flRes"></div>
   </section>
 
   <section class="card">
@@ -261,14 +281,14 @@ function log(s){lines.push(s);$('log').textContent=lines.join('\n')}
 const hc=navigator.hardwareConcurrency||1;
 const qp=parseInt(new URLSearchParams(location.search).get('threads')||'',10);
 const threads=window.crossOriginIsolated?(qp>0?qp:Math.min(16,hc)):1;
-log('页面：phoneme-test v4（练习组+错音本） · '+new Date().toLocaleString());
+log('页面：phoneme-test v5（影子跟读+流利度） · '+new Date().toLocaleString());
 log('浏览器：'+navigator.userAgent);
 log('CPU 线程：'+hc+' · 内存（估计）：'+(navigator.deviceMemory?navigator.deviceMemory+' GB':'?')+' · 安全环境：'+window.isSecureContext+' · 多线程隔离：'+window.crossOriginIsolated+' · 打开方式：'+location.protocol+' · 计算线程：'+threads);
 $('thr').textContent=window.crossOriginIsolated?'多线程已开：用 '+threads+' 个线程计算。':'现在只能单线程（'+(location.protocol==='file:'?'直接打开文件时开不了多线程，放到 GitHub Pages 上才行':'多线程没开成，刷新一次再看')+'）。';
 if(qp>0)$('one').textContent='恢复自动线程数';
 
 const SENTENCES=['Could you tell me where the library is?','I think three hours of practice is better than worrying.','The weather this weekend is supposed to be really nice.',"She didn't come to the party, but she sent me a text.",'Our engineering project is due next Friday.'];
-const SETS={'日常句':SENTENCES.slice(),'w 专练':['We were walking with William.','Where will we watch the window?','What a wonderful wedding.'],'l / n 专练':['The library is located on the left.','Let me look at the long list.','No one knows, but Lily likes lemons.'],'w / v 对比':['Very well, I will wait.','The vest is in the west.','Vivian wears a white veil.'],'th 专练':['I think these three things are worth it.','Thank you for the other one.','This is the third Thursday.'],'连读专练':['Nice to meet you.','Would you like a cup of tea?','Pick it up and put it on.','Did you get it?'],'弱读专练':['I want to go to the store.','A cup of tea for me and him.','What can I do for you?','She was at the bus stop.']};
+const SETS={'日常句':SENTENCES.slice(),'w 专练':['We were walking with William.','Where will we watch the window?','What a wonderful wedding.'],'l / n 专练':['The library is located on the left.','Let me look at the long list.','No one knows, but Lily likes lemons.'],'w / v 对比':['Very well, I will wait.','The vest is in the west.','Vivian wears a white veil.'],'th 专练':['I think these three things are worth it.','Thank you for the other one.','This is the third Thursday.'],'连读专练':['Nice to meet you.','Would you like a cup of tea?','Pick it up and put it on.','Did you get it?'],'弱读专练':['I want to go to the store.','A cup of tea for me and him.','What can I do for you?','She was at the bus stop.'],'语块整句':["How's it going?","I'm not sure about that.",'Could you say that again?','It depends on the weather.',"I'm looking forward to it.",'That makes sense to me.']};
 let idx=0,custom='',dict=null,M=null,busy=false;
 const refText=()=>custom||SENTENCES[idx];
 async function loadDict(){
@@ -312,7 +332,7 @@ $('load').onclick=async()=>{
     const sec=(performance.now()-t)/1000,Tt=Object.values(files).reduce((a,f)=>a+f.total,0);
     $('bar').style.width='100%';$('loadMsg').textContent='加载好了，用了 '+sec.toFixed(1)+' 秒。';
     log('模型加载：'+sec.toFixed(1)+' 秒，文件合计 '+(Tt/1048576).toFixed(0)+' MB（很快且合计很小多半是从缓存读的）· 空白符 id '+blankId+'（'+id2[blankId]+'）· 实际线程 '+env.backends.onnx.wasm.numThreads);
-    $('rec').disabled=false;$('native').disabled=false;
+    $('rec').disabled=false;$('native').disabled=false;if(window.SHre)window.SHre();
   }catch(e){
     M=null;$('loadMsg').textContent='';$('loadMsg').appendChild(el('span','warn','加载失败：'+String(e&&e.message||e).slice(0,200)));
     log('模型加载失败（线程 '+threads+'）：'+String(e&&e.message||e).slice(0,300));
@@ -346,8 +366,9 @@ async function run(buf,how,text){
     const sc=PL.scoreSentence(ref,F);
     const heard=PL.greedy(F,M.id2);
     const t4=performance.now();
-    render(sc,heard,how);
-    if(sc&&how!=='母语者原声 JFK')addWeak(sc);
+    render(sc,heard,how);window.lastSc=sc;
+    if(sc&&!how.startsWith('母语者'))addWeak(sc);
+    if(window.onScored)window.onScored(sc,how);
     const dur=audio.length/16000;
     $('recMsg').textContent='打分用了 '+((t4-t1)/1000).toFixed(2)+' 秒（剪掉静音后 '+dur.toFixed(1)+' 秒）。';
     log('['+how+'] 原长 '+(raw.length/16000).toFixed(1)+' 秒，剪后 '+dur.toFixed(1)+' 秒 · 预处理 '+((t2-t1)/1000).toFixed(2)+' 秒，模型 '+((t3-t2)/1000).toFixed(2)+' 秒，对齐打分 '+((t4-t3)/1000).toFixed(2)+' 秒 · 帧数 '+T);
@@ -424,6 +445,79 @@ $('file').onchange=async()=>{
   await run(await f.arrayBuffer(),'上传 '+f.name.slice(-30),refText());$('file').value='';
 };
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('log').textContent);$('copyMsg').textContent='已复制'}catch(e){$('copyMsg').textContent='复制不了，长按上面的文字手动复制'}};
+
+/* ---------- 影子跟读 ---------- */
+const SH={clips:[],cur:null,native:{},mine:{}};let shAudio=null;
+function clipText(base){return base.replace(/_/g,' ').trim().replace(/\bIll\b/g,"I'll").replace(/\bIm\b/g,"I'm").replace(/\bdont\b/gi,"don't")}
+$('shDir').onchange=()=>{
+  const map={};
+  [...$('shDir').files].forEach(f=>{const m=f.name.match(/^(\d+)_(.+?)(_slow|_慢速)?\.(mp3|wav|m4a|ogg)$/i);if(!m)return;const k=m[1]+'_'+m[2];const t=clipText(m[2]);const c=map[k]||(map[k]={id:k,n:+m[1],text:t,pair:/ vs /i.test(t)});if(m[3])c.slow=f;else c.file=f});
+  SH.clips=Object.values(map).filter(c=>c.file).sort((a,b)=>a.n-b.n);
+  const sel=$('shSel');sel.textContent='';
+  SH.clips.forEach((c,i)=>{const o=el('option',null,c.n+'. '+c.text+(c.pair?'（对比词，只听不评）':''));o.value=i;sel.appendChild(o)});
+  $('shMsg').textContent='找到 '+SH.clips.length+' 条真人录音。';log('影子跟读：载入 '+SH.clips.length+' 条真人录音');
+  if(SH.clips.length)pickClip(0);
+};
+$('shSel').onchange=()=>pickClip(+$('shSel').value);
+function pickClip(i){const c=SH.clips[i];if(!c)return;SH.cur=c;$('shPlay').disabled=false;$('shSlow').disabled=!c.slow;const ok=!c.pair;$('shNative').disabled=!ok||!M;$('shRec').disabled=!ok||!M;if(ok){custom=c.text;showRef()}showCmp();$('shMsg').textContent=ok?(M?'这句：'+c.text:'这句：'+c.text+'（先在第 1 步加载模型才能打分）'):'对比词录音：只用来听和模仿，不打分。'}
+window.SHre=()=>{if(SH.cur)pickClip(SH.clips.indexOf(SH.cur))};
+function playFile(f){if(shAudio){shAudio.pause();URL.revokeObjectURL(shAudio.src)}shAudio=new Audio(URL.createObjectURL(f));shAudio.play()}
+$('shPlay').onclick=()=>SH.cur&&playFile(SH.cur.file);
+$('shSlow').onclick=()=>SH.cur&&SH.cur.slow&&playFile(SH.cur.slow);
+$('shNative').onclick=async()=>{const c=SH.cur;if(!c||busy||!M)return;await run(await c.file.arrayBuffer(),'母语者原声 #'+c.n,c.text);if(window.lastSc){SH.native[c.id]=window.lastSc;showCmp()}};
+$('shRec').onclick=()=>{if(!SH.cur||!M)return;if(refText()!==SH.cur.text){custom=SH.cur.text;showRef()}$('rec').click();setTimeout(()=>{$('shRec').textContent=$('rec').classList.contains('on')?'⏹ 读完了，停止':'🎙️ 跟读录音'},700)};
+window.onScored=(sc,how)=>{if(SH.cur&&how==='麦克风'&&refText()===SH.cur.text&&sc){SH.mine[SH.cur.id]=sc;showCmp();if(SH.native[SH.cur.id])log('  跟读对比 #'+SH.cur.n+'：你 '+sc.overall+' / 原声 '+SH.native[SH.cur.id].overall)}$('shRec').textContent='🎙️ 跟读录音'};
+function showCmp(){const c=SH.cur,box=$('shCmp');box.textContent='';if(!c)return;const n=SH.native[c.id],me=SH.mine[c.id];if(!n&&!me)return;
+  box.appendChild(el('p','muted','逐词对比：你 '+(me?me.overall:'—')+' 分 · 原声 '+(n?n.overall:'—')+' 分'));
+  const t=el('div','words');(me||n).words.forEach((w,i)=>{const a=me&&me.words[i],b=n&&n.words[i];const d=el('div','w lv-'+(a&&a.score!=null?PL.level(a.score):'ok'));const bb=el('b',null,w.word);bb.lang='en';d.appendChild(bb);d.appendChild(el('small',null,'你 '+(a&&a.score!=null?a.score:'—')+' · 原声 '+(b&&b.score!=null?b.score:'—')));t.appendChild(d)});box.appendChild(t)}
+
+/* ---------- 流利度：4/3/2 · 自言自语 ---------- */
+const TOPICS=['Describe what you are doing right now, step by step.','Describe your room: what is in it and where.','Talk about your morning routine today.','Describe how you get from your dorm to class.','Talk about your favourite food and how to make it.','Describe the weather outside and what you want to do in it.','Talk about a problem you solved this week.','Describe a person you know well.'];
+let ti=0;const showTopic=()=>{$('flTopic').textContent=TOPICS[ti]};showTopic();
+$('flNext').onclick=()=>{ti=(ti+1)%TOPICS.length;showTopic()};
+function fluency(x,sr=16000){
+  const hop=Math.round(sr*0.01),n=Math.floor(x.length/hop);if(n<50)return null;
+  const db=new Float64Array(n);for(let f=0;f<n;f++){let s=0;for(let i=f*hop;i<(f+1)*hop;i++)s+=x[i]*x[i];db[f]=10*Math.log10(s/hop+1e-12)}
+  const sm=new Float64Array(n);for(let f=0;f<n;f++){let s=0,c=0;for(let k=-2;k<=2;k++){const j=f+k;if(j>=0&&j<n){s+=db[j];c++}}sm[f]=s/c}
+  const so=Array.from(sm).sort((a,b)=>a-b),floor=so[Math.floor(n*0.1)],peak=so[Math.floor(n*0.99)];
+  if(peak-floor<10)return null;
+  const thr=Math.max(floor+10,peak-35),sp=Array.from(sm,v=>v>thr);
+  const first=sp.indexOf(true),last=sp.lastIndexOf(true);if(first<0)return null;
+  const pauses=[];let r=0;for(let f=first;f<=last;f++){if(!sp[f])r++;else{if(r>=40)pauses.push(r/100);r=0}}
+  let syl=0,lp=-100,dip=Infinity;for(let f=1;f<n-1;f++){dip=Math.min(dip,sm[f]);if(sp[f]&&sm[f]>=sm[f-1]&&sm[f]>sm[f+1]&&sm[f]-dip>=2&&f-lp>=10){syl++;lp=f;dip=sm[f]}}
+  const total=(last-first+1)/100,pauseT=pauses.reduce((a,b)=>a+b,0);
+  return {total,pauses:pauses.length,perMin:pauses.length/(total/60),longest:pauses.length?Math.max(...pauses):0,pauseT,syl,rate:syl/total};
+}
+window.PL.fluency=fluency;
+let flRec=null,flBusy=false;
+async function flRecord(seconds,label){
+  const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+  const chunks=[],mr=new MediaRecorder(stream);mr.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+  const done=new Promise(r=>mr.onstop=r);mr.start();flRec=mr;const t0=Date.now();
+  const tm=setInterval(()=>{const s=(Date.now()-t0)/1000;$('flClock').textContent=label+' · '+(seconds?'还剩 '+Math.max(0,Math.ceil(seconds-s))+' 秒':Math.floor(s)+' 秒');if(seconds&&s>=seconds&&mr.state==='recording')mr.stop()},250);
+  await done;clearInterval(tm);stream.getTracks().forEach(t=>t.stop());flRec=null;
+  return fluency(await toMono16k(await new Blob(chunks,{type:mr.mimeType}).arrayBuffer()));
+}
+const flLine=m=>m?('说 '+m.total.toFixed(0)+' 秒，停顿 '+m.pauses+' 次（每分钟 '+m.perMin.toFixed(1)+' 次），最长 '+m.longest.toFixed(1)+' 秒，语速约 '+m.rate.toFixed(2)+' 音节/秒'):'没录到声音';
+function flShow(rows){const box=$('flRes');box.textContent='';const t=el('table');t.style.cssText='border-collapse:collapse;width:100%;font-size:14px';
+  const tr=el('tr');['轮次','说话时长','停顿/分钟','最长停顿','语速（音节/秒）'].forEach(h=>{const th=el('th',null,h);th.style.cssText='text-align:left;border-bottom:1px solid var(--line);padding:4px';tr.appendChild(th)});t.appendChild(tr);
+  rows.forEach(r=>{const tr=el('tr'),m=r.m;[r.label,m?m.total.toFixed(0)+' 秒':'—',m?m.perMin.toFixed(1):'—',m?m.longest.toFixed(1)+' 秒':'—',m?m.rate.toFixed(2):'—'].forEach(v=>{const td=el('td',null,v);td.style.padding='4px';tr.appendChild(td)});t.appendChild(tr)});box.appendChild(t)}
+const micOk=()=>{if(!window.isSecureContext||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$('flMsg').textContent='要用 https 网址打开才能录音。';return false}return true};
+$('fl432').onclick=async()=>{
+  if(flRec){flRec.stop();return}if(flBusy||!micOk())return;flBusy=true;
+  const rows=[],plan=[[240,'第 1 轮 · 4 分钟'],[180,'第 2 轮 · 3 分钟'],[120,'第 3 轮 · 2 分钟']];$('fl432').textContent='⏹ 提前结束这一轮';
+  try{for(const [s,l] of plan){$('flMsg').textContent=l+'：讲同一个话题，别停下来改错。';rows.push({label:l,m:await flRecord(s,l)});flShow(rows);
+      if(rows.length<3){for(let k=10;k>0;k--){$('flClock').textContent='休息 '+k+' 秒';await new Promise(r=>setTimeout(r,1000))}}}
+    log('4/3/2 话题：'+TOPICS[ti]);rows.forEach(r=>log('  '+r.label+'：'+flLine(r.m)));
+    $('flMsg').textContent='做完了。对比第 1 轮和第 3 轮：停顿/分钟要变少，语速要变快。';
+  }catch(e){$('flMsg').textContent='录音出错：'+(e&&e.name||e)}
+  $('fl432').textContent='开始 4/3/2';$('flClock').textContent='';flBusy=false;
+};
+$('flFree').onclick=async()=>{
+  if(flRec){flRec.stop();return}if(flBusy||!micOk())return;flBusy=true;$('flFree').textContent='⏹ 说完了';$('flMsg').textContent='自言自语：用英语描述你正在做的事，说完点停止。';
+  try{const m=await flRecord(null,'自由说');flShow([{label:'自由说',m}]);log('自由说（'+TOPICS[ti]+'）：'+flLine(m))}catch(e){$('flMsg').textContent='录音出错：'+(e&&e.name||e)}
+  $('flFree').textContent='自由说（说完点停止）';$('flClock').textContent='';flBusy=false;
+};
 </script>
 </body>
 </html>
