@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>开源音素打分测试 v2 · Speak Lab</title>
+<title>开源音素打分测试 v3 · Speak Lab</title>
 <script src="coi-serviceworker.js"></script>
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f6f4ef,#0f1716);--card:light-dark(#fff,#18221f);--ink:light-dark(#14201d,#e9efec);--mute:light-dark(#5b6b66,#9fb0aa);--line:light-dark(#e2ddd2,#2a3633);--teal:light-dark(#0f4c45,#0b3a35);--coral:#ff6a3d;
@@ -48,7 +48,7 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding
 </head>
 <body>
 <header class="top">
-  <h1>开源音素打分 · 测试 v2</h1>
+  <h1>开源音素打分 · 测试 v3</h1>
   <p>模型在你的浏览器里运行，不用账号。这一版：先剪掉前后静音，能多线程就多线程，并且按这句话的标准读音给每个音打分。可以先跑一段母语者原声做对照。</p>
 </header>
 <main class="wrap">
@@ -120,6 +120,20 @@ function acceptSet(p,stress){
   const s=[p];
   if(p==='t'||p==='d')s.push('ɾ');
   if(stress===0&&(RED.includes(p)||p==='ɝ'))RED.forEach(x=>{if(!s.includes(x))s.push(x)});
+  return s;
+}
+/* Weak forms and linking: count natural connected speech as correct. */
+const FUNC=new Set(['a','an','and','am','are','as','at','be','been','but','can','could','do','does','for','from','had','has','have','he','her','him','his','is','just','me','must','of','or','shall','she','should','some','than','that','the','them','there','to','us','was','we','were','will','would','you','your']);
+const VOW=['ɑ','æ','ə','ɛ','ɝ','ɪ','i','ʊ','u','aɪ','aʊ','eɪ','oʊ','ɔɪ'];
+const PAL={t:'ʧ',d:'ʤ',s:'ʃ',z:'ʃ'};
+function acceptSet2(ref,wi,pi,p){
+  const s=acceptSet(p.p,p.stress);
+  const add=x=>{if(!s.includes(x))s.push(x)};
+  const w=ref.words[wi],word=w.word.toLowerCase();
+  if(FUNC.has(word)&&VOW.includes(p.p))['ə','ɪ','ʊ'].forEach(add);
+  const next=ref.words[wi+1],prev=ref.words[wi-1];
+  if(pi===w.phones.length-1&&PAL[p.p]&&next&&next.phones.length&&next.phones[0].p==='j')add(PAL[p.p]);
+  if(pi===0&&p.p==='j'&&prev&&prev.phones.length){const q=prev.phones[prev.phones.length-1].p;if(PAL[q])add(PAL[q])}
   return s;
 }
 /* Trim leading and trailing silence. Frames of 20 ms; keep 0.25 s of padding. */
@@ -198,8 +212,8 @@ function gopScore(F,seg,acceptIds){
 /* Score every reference phone against the reference reading. */
 function scoreSentence(ref,F){
   const items=[];
-  ref.words.forEach((w,wi)=>w.phones.forEach(p=>{
-    const acc=acceptSet(p.p,p.stress).filter(x=>F.phoneIds[x]!=null);
+  ref.words.forEach((w,wi)=>w.phones.forEach((p,pi)=>{
+    const acc=acceptSet2(ref,wi,pi,p).filter(x=>F.phoneIds[x]!=null);
     items.push({w:wi,p:p.p,stress:p.stress,acc,ids:acc.map(x=>F.phoneIds[x])});
   }));
   const segs=forcedAlign(F,items.map(it=>it.ids));
@@ -239,7 +253,7 @@ function log(s){lines.push(s);$('log').textContent=lines.join('\n')}
 const hc=navigator.hardwareConcurrency||1;
 const qp=parseInt(new URLSearchParams(location.search).get('threads')||'',10);
 const threads=window.crossOriginIsolated?(qp>0?qp:Math.min(8,hc)):1;
-log('页面：phoneme-test v2 · '+new Date().toLocaleString());
+log('页面：phoneme-test v3（连读/弱读算对） · '+new Date().toLocaleString());
 log('浏览器：'+navigator.userAgent);
 log('CPU 线程：'+hc+' · 内存（估计）：'+(navigator.deviceMemory?navigator.deviceMemory+' GB':'?')+' · 安全环境：'+window.isSecureContext+' · 多线程隔离：'+window.crossOriginIsolated+' · 打开方式：'+location.protocol+' · 计算线程：'+threads);
 $('thr').textContent=window.crossOriginIsolated?'多线程已开：用 '+threads+' 个线程计算。':'现在只能单线程（'+(location.protocol==='file:'?'直接打开文件时开不了多线程，放到 GitHub Pages 上才行':'多线程没开成，刷新一次再看')+'）。';
