@@ -268,7 +268,7 @@ $('thr').textContent=window.crossOriginIsolated?'多线程已开：用 '+threads
 if(qp>0)$('one').textContent='恢复自动线程数';
 
 const SENTENCES=['Could you tell me where the library is?','I think three hours of practice is better than worrying.','The weather this weekend is supposed to be really nice.',"She didn't come to the party, but she sent me a text.",'Our engineering project is due next Friday.'];
-const SETS={'日常句':SENTENCES.slice(),'w 专练':['We were walking with William.','Where will we watch the window?','What a wonderful wedding.'],'l / n 专练':['The library is located on the left.','Let me look at the long list.','No one knows, but Lily likes lemons.'],'w / v 对比':['Very well, I will wait.','The vest is in the west.','Vivian wears a white veil.'],'th 专练':['I think these three things are worth it.','Thank you for the other one.','This is the third Thursday.']};
+const SETS={'日常句':SENTENCES.slice(),'w 专练':['We were walking with William.','Where will we watch the window?','What a wonderful wedding.'],'l / n 专练':['The library is located on the left.','Let me look at the long list.','No one knows, but Lily likes lemons.'],'w / v 对比':['Very well, I will wait.','The vest is in the west.','Vivian wears a white veil.'],'th 专练':['I think these three things are worth it.','Thank you for the other one.','This is the third Thursday.'],'连读专练':['Nice to meet you.','Would you like a cup of tea?','Pick it up and put it on.','Did you get it?'],'弱读专练':['I want to go to the store.','A cup of tea for me and him.','What can I do for you?','She was at the bus stop.']};
 let idx=0,custom='',dict=null,M=null,busy=false;
 const refText=()=>custom||SENTENCES[idx];
 async function loadDict(){
